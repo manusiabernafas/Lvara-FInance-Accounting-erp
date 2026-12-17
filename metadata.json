@@ -1,0 +1,6 @@
+{
+  "name": "LvaraERPFinance",
+  "description": "Aplikasi web ERP Finance & Accounting berbasis PWA dengan desain Retro Pixel-Art Sapphire Navy, AI Jurnal Otomatis, Analitik Mendalam, serta Export Excel & PDF dengan Custom Kop & Logo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

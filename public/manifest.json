@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "LvaraERPFinance",
+  "short_name": "LvaraERP",
+  "description": "ERP Finance & Accounting berbasis PWA dengan AI Jurnal Otomatis, Analitik Keuangan, dan Export Laporan Custom Kop & Logo.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#1D4ED8",
+  "background_color": "#F8FAFC",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
