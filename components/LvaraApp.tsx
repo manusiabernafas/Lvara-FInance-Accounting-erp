@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   BookText,
@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   FileDown,
   CheckCircle2,
+  Database,
 } from 'lucide-react';
 import {
   Account,
@@ -84,11 +85,33 @@ export function LvaraApp() {
   const [auditLog, setAuditLog] = useState<AuditLogItem[]>(INITIAL_AUDIT_LOGS);
   const [users, setUsers] = useState<AppUser[]>(INITIAL_USERS);
   const [currentUserId, setCurrentUserId] = useState<string>(INITIAL_USERS[1].id);
+  const [dbSynced, setDbSynced] = useState<boolean>(false);
 
   const [loginOpen, setLoginOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Hydrate from localStorage on mount
+  const applyServerState = useCallback(
+    (data: {
+      accounts?: Account[];
+      journals?: JournalEntry[];
+      invoices?: Invoice[];
+      budgets?: BudgetItem[];
+      kopLaporan?: KopSuratConfig;
+      auditLog?: AuditLogItem[];
+      users?: AppUser[];
+    }) => {
+      if (Array.isArray(data.accounts)) setAccounts(data.accounts);
+      if (Array.isArray(data.journals)) setJournals(data.journals);
+      if (Array.isArray(data.invoices)) setInvoices(data.invoices);
+      if (Array.isArray(data.budgets)) setBudgets(data.budgets);
+      if (data.kopLaporan) setKopLaporan(data.kopLaporan);
+      if (Array.isArray(data.auditLog)) setAuditLog(data.auditLog);
+      if (Array.isArray(data.users)) setUsers(data.users);
+    },
+    []
+  );
+
+  // Hydrate from localStorage first, then sync authoritative state from SQLite API
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
@@ -102,13 +125,24 @@ export function LvaraApp() {
       setUsers(readStorage(STORAGE_KEYS.users, INITIAL_USERS));
       setCurrentUserId(readStorage(STORAGE_KEYS.currentUserId, INITIAL_USERS[1].id));
       setHydrated(true);
+
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        fetch('/api/erp/state')
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (!active || !data) return;
+            applyServerState(data);
+            setDbSynced(true);
+          })
+          .catch(() => {});
+      }
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyServerState]);
 
-  // Persist to localStorage after hydration
+  // Persist to localStorage after hydration for offline-first PWA cache
   useEffect(() => {
     if (!hydrated) return;
     localStorage.setItem(STORAGE_KEYS.accounts, JSON.stringify(accounts));
@@ -134,6 +168,24 @@ export function LvaraApp() {
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3200);
+  };
+
+  const syncWithSQLite = async (payload: Record<string, unknown>) => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    try {
+      const res = await fetch('/api/erp/state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        applyServerState(data);
+        setDbSynced(true);
+      }
+    } catch {
+      // Offline cache retains state cleanly
+    }
   };
 
   const pushAudit = (
@@ -163,12 +215,15 @@ export function LvaraApp() {
     if (nextUser.role !== 'super_admin' && activeTab === 'admin') {
       setActiveTab('analitik');
     }
-    pushAudit(
-      'Auth',
-      'Beralih Role Cepat',
-      `Aktif sebagai ${nextUser.name} (${nextUser.role === 'super_admin' ? 'SUPER ADMIN' : 'ADMIN'})`,
-      nextUser
-    );
+    const detail = `Aktif sebagai ${nextUser.name} (${nextUser.role === 'super_admin' ? 'SUPER ADMIN' : 'ADMIN'})`;
+    pushAudit('Auth', 'Beralih Role Cepat', detail, nextUser);
+    syncWithSQLite({
+      type: 'add_audit',
+      actorId: nextUser.id,
+      module: 'Auth',
+      action: 'Beralih Role Cepat',
+      detail,
+    });
     showToast(
       `Berhasil beralih ke ${nextUser.name} (${nextUser.role === 'super_admin' ? 'SUPER ADMIN' : 'ADMIN'})`
     );
@@ -195,6 +250,11 @@ export function LvaraApp() {
       needsApproval ? 'Buat Jurnal (> Rp 50 Jt)' : 'Buat Jurnal Umum',
       `${created.reference} (${formatRupiah(created.totalDebit)}) — ${created.description}`
     );
+    syncWithSQLite({
+      type: 'add_journal',
+      actorId: currentUser.id,
+      journal: created,
+    });
     showToast(
       needsApproval
         ? `Jurnal ${created.reference} disimpan & menunggu persetujuan Super Admin.`
@@ -237,6 +297,11 @@ export function LvaraApp() {
       'Setujui Jurnal Umum',
       `Menyetujui ${target.reference} senilai ${formatRupiah(target.totalDebit)}.`
     );
+    syncWithSQLite({
+      type: 'approve_journal',
+      actorId: currentUser.id,
+      id,
+    });
     showToast(`Jurnal ${target.reference} telah disetujui.`);
   };
 
@@ -250,6 +315,11 @@ export function LvaraApp() {
         'Hapus Jurnal',
         `Menghapus jurnal ${target.reference} (${formatRupiah(target.totalDebit)}).`
       );
+      syncWithSQLite({
+        type: 'delete_journal',
+        actorId: currentUser.id,
+        id,
+      });
       showToast(`Jurnal ${target.reference} dihapus.`);
     }
   };
@@ -262,6 +332,11 @@ export function LvaraApp() {
       `Buat ${created.type === 'AR' ? 'Invoice Piutang' : 'Tagihan Vendor'}`,
       `${created.number} · ${created.partyName} (${formatRupiah(created.amount)})`
     );
+    syncWithSQLite({
+      type: 'add_invoice',
+      actorId: currentUser.id,
+      invoice: created,
+    });
     showToast(`Dokumen ${created.number} berhasil disimpan.`);
   };
 
@@ -270,7 +345,6 @@ export function LvaraApp() {
     if (!target) return;
     setInvoices((prev) => prev.map((i) => (i.id === id ? { ...i, status: 'Lunas' } : i)));
 
-    // Auto-record settlement journal
     const isAR = target.type === 'AR';
     const lines = isAR
       ? [
@@ -309,6 +383,12 @@ export function LvaraApp() {
       'Pelunasan Invoice',
       `${target.number} (${target.partyName}) ditandai Lunas & jurnal pelunasan dibuat.`
     );
+    syncWithSQLite({
+      type: 'mark_invoice_paid',
+      actorId: currentUser.id,
+      id,
+      settlementJournal,
+    });
     showToast(`${target.number} ditandai Lunas & jurnal otomatis dicatat.`);
   };
 
@@ -318,6 +398,11 @@ export function LvaraApp() {
     setInvoices((prev) => prev.filter((i) => i.id !== id));
     if (target) {
       pushAudit('Invoice', 'Hapus Invoice', `Menghapus dokumen ${target.number}.`);
+      syncWithSQLite({
+        type: 'delete_invoice',
+        actorId: currentUser.id,
+        id,
+      });
       showToast(`Dokumen ${target.number} dihapus.`);
     }
   };
@@ -328,6 +413,12 @@ export function LvaraApp() {
       prev.map((b) => (b.id === id ? { ...b, monthlyBudget: newBudget } : b))
     );
     pushAudit('User & Sistem', 'Ubah Pagu Anggaran', `Pagu ${id} diperbarui ke ${formatRupiah(newBudget)}.`);
+    syncWithSQLite({
+      type: 'update_budget',
+      actorId: currentUser.id,
+      id,
+      monthlyBudget: newBudget,
+    });
     showToast('Pagu anggaran berhasil diperbarui.');
   };
 
@@ -339,6 +430,11 @@ export function LvaraApp() {
       'Perbarui Kop Laporan',
       `Mengubah pengaturan Kop & Logo untuk ${updated.companyName}.`
     );
+    syncWithSQLite({
+      type: 'update_kop',
+      actorId: currentUser.id,
+      kop: updated,
+    });
     showToast('Konfigurasi Kop & Logo laporan diperbarui.');
   };
 
@@ -354,6 +450,11 @@ export function LvaraApp() {
       'Tambah Pengguna',
       `Menambahkan ${created.name} (${created.role === 'super_admin' ? 'SUPER ADMIN' : 'ADMIN'}).`
     );
+    syncWithSQLite({
+      type: 'add_user',
+      actorId: currentUser.id,
+      user: created,
+    });
     showToast(`Akun ${created.name} berhasil ditambahkan.`);
   };
 
@@ -362,6 +463,11 @@ export function LvaraApp() {
     setUsers((prev) => prev.filter((u) => u.id !== id));
     if (target) {
       pushAudit('User & Sistem', 'Hapus Pengguna', `Menghapus akun ${target.email}.`);
+      syncWithSQLite({
+        type: 'delete_user',
+        actorId: currentUser.id,
+        id,
+      });
       showToast(`Akun ${target.name} dihapus.`);
     }
   };
@@ -386,6 +492,10 @@ export function LvaraApp() {
       },
       ...INITIAL_AUDIT_LOGS,
     ]);
+    syncWithSQLite({
+      type: 'reset_demo',
+      actorId: currentUser.id,
+    });
     showToast('Seluruh data demo berhasil dikembalikan ke kondisi awal.');
   };
 
@@ -400,6 +510,13 @@ export function LvaraApp() {
       financials,
     });
     pushAudit('Ekspor', 'Export Excel (.xlsx)', 'Mengunduh workbook laporan keuangan dengan Kop.');
+    syncWithSQLite({
+      type: 'add_audit',
+      actorId: currentUser.id,
+      module: 'Ekspor',
+      action: 'Export Excel (.xlsx)',
+      detail: 'Mengunduh workbook laporan keuangan dengan Kop.',
+    });
     showToast('File Excel (.xlsx) dengan Kop Laporan berhasil diunduh.');
   };
 
@@ -412,6 +529,13 @@ export function LvaraApp() {
       financials,
     });
     pushAudit('Ekspor', 'Export PDF (.pdf)', 'Mengunduh laporan PDF resmi dengan Custom Kop & Logo.');
+    syncWithSQLite({
+      type: 'add_audit',
+      actorId: currentUser.id,
+      module: 'Ekspor',
+      action: 'Export PDF (.pdf)',
+      detail: 'Mengunduh laporan PDF resmi dengan Custom Kop & Logo.',
+    });
     showToast('File PDF (.pdf) dengan Custom Kop & Logo berhasil diunduh.');
   };
 
@@ -455,14 +579,21 @@ export function LvaraApp() {
         />
 
         {/* ERP Workspace Section */}
-        <section id="erp-workspace" className="mx-auto max-w-[1380px] px-4 py-10 sm:px-6">
+        <section id="erp-workspace" className="scroll-mt-20 mx-auto max-w-[1380px] px-4 py-10 sm:px-6">
           {/* Workspace Header & Global Export Actions */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-200">
             <div>
-              <p className="text-xs font-semibold text-[#1D4ED8]">
-                {kopLaporan.companyName} · Aktif sebagai {currentUser.name} (
-                {currentUser.role === 'super_admin' ? 'SUPER ADMIN' : 'ADMIN'})
-              </p>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#1D4ED8]">
+                <span>
+                  {kopLaporan.companyName} · Aktif sebagai {currentUser.name} (
+                  {currentUser.role === 'super_admin' ? 'SUPER ADMIN' : 'ADMIN'})
+                </span>
+                <span className="text-[#475569]">·</span>
+                <span className="inline-flex items-center gap-1 text-[#047857]">
+                  <Database className="w-3.5 h-3.5" />
+                  {dbSynced ? 'SQLite Tersinkron (data/lvara-erp.db)' : 'Cache Lokal PWA'}
+                </span>
+              </div>
               <h2 className="font-pixel text-2xl sm:text-3xl font-bold text-[#0F172A] mt-0.5">
                 Ruang Kerja Keuangan & Akuntansi
               </h2>
@@ -593,10 +724,10 @@ export function LvaraApp() {
               Lvara<span className="text-[#1D4ED8]">ERP</span>Finance
             </span>
             <span>·</span>
-            <span>ERP Finance & Accounting Berbasis PWA</span>
+            <span>ERP Finance & Accounting Berbasis PWA + SQLite</span>
           </div>
           <p>
-            Penyimpanan offline-first lokal aktif · {kopLaporan.companyName}
+            Database SQLite & cache offline-first aktif · {kopLaporan.companyName}
           </p>
         </div>
       </footer>
@@ -623,12 +754,15 @@ export function LvaraApp() {
           if (user.role !== 'super_admin' && activeTab === 'admin') {
             setActiveTab('analitik');
           }
-          pushAudit(
-            'Auth',
-            'Login Pengguna',
-            `Masuk sebagai ${user.name} (${user.role === 'super_admin' ? 'SUPER ADMIN' : 'ADMIN'}).`,
-            user
-          );
+          const detail = `Masuk sebagai ${user.name} (${user.role === 'super_admin' ? 'SUPER ADMIN' : 'ADMIN'}).`;
+          pushAudit('Auth', 'Login Pengguna', detail, user);
+          syncWithSQLite({
+            type: 'add_audit',
+            actorId: user.id,
+            module: 'Auth',
+            action: 'Login Pengguna',
+            detail,
+          });
           showToast(`Selamat datang, ${user.name}!`);
         }}
       />

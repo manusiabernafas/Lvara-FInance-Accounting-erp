@@ -1,92 +1,98 @@
-# LvaraERPFinance — ERP Finance & Accounting PWA (Next.js / React)
+# LvaraERPFinance
 
-Aplikasi **Finance & Accounting ERP** berbahasa Indonesia berbasis **Next.js / React (TypeScript)**, **Tailwind CSS**, dan **PWA (Progressive Web App)** dengan antarmuka **Retro Pixel-Art Sapphire Navy**, hak akses **Admin & Super Admin**, analitik keuangan mendalam, **pengaturan Custom Kop & Logo Laporan**, serta fitur **Export Excel (`.xlsx`)** dan **Export PDF (`.pdf`)**.
+![Thumbnail LvaraERPFinance](./Tampilan%20Asset/thumbnail-fitur-1920x720.png)
+
+Aplikasi web **ERP Finance & Accounting** berbasis **PWA (Progressive Web App)** dan **Database SQLite** berbahasa Indonesia dengan desain **Retro Pixel-Art Sapphire Navy**.
+
+---
 
 ## Fitur Utama
-* **Dukungan PWA (Installable):** Dapat dipasang di ponsel Android/iOS maupun desktop melalui `manifest.json` dan menyimpan data secara lokal (*offline-ready*).
-* **2 Level User (RBAC):**
-  * **Admin (`admin@lvaraerpfinance.id` / PIN `1111`):** Catat jurnal umum, kelola invoice AP/AR, lihat analitik, dan export laporan ber-kop resmi.
-  * **Super Admin (`superadmin@lvaraerpfinance.id` / PIN `9999`):** Akses penuh termasuk ubah **Custom Kop & Logo Laporan**, approval jurnal besar, manajemen user, dan *Audit Log*.
-* **Custom Kop & Logo Laporan:** Unggah logo perusahaan, atur nama entitas, alamat, kontak, NPWP, dan kolom tanda tangan dengan pratinjau langsung yang otomatis terpasang di PDF dan header Excel.
-* **AI Finance Prompt Bar:** Buat draf jurnal *double-entry* otomatis dari kalimat bahasa sehari-hari.
-* **Analitik Keuangan Lengkap:** Arus kas, anggaran vs aktual, margin laba, rasio kesehatan keuangan, dan *aging* piutang/utang.
-* **Export Multi-Format:** Unduh laporan ke **Excel (`.xlsx`)** multi-sheet dan **PDF (`.pdf`)** ber-kop & logo siap cetak.
 
-## Prasyarat Sistem
-* **Node.js** versi `18.18` atau terbaru.
-* **NPM** dan browser modern.
+1. **AI Finance Prompt Bar (Gemini AI + Parser Lokal Offline)**
+   - Ketik kalimat transaksi sehari-hari (misal: *"Terima pembayaran klien PT Karya Rp 25.000.000 ke Kas Bank"*) untuk menyusun draf **Jurnal Umum (Debit/Kredit)** secara otomatis dan seimbang.
+2. **Analitik Keuangan Mendalam**
+   - **6 KPI Cards**: Total Kas & Bank, Total Pendapatan, Total Beban, Laba Bersih, Net Profit Margin (%), serta Piutang & Utang Aktif.
+   - **Grafik Arus Kas Bulanan**: Perbandingan Kas Masuk (*Inflow*) vs Kas Keluar (*Outflow*) dan tren arus bersih.
+   - **Realisasi Anggaran vs Aktual**: Progress bar *Gaji*, *Operasional*, *Marketing*, dan *Sewa*.
+   - **Rasio Kesehatan Keuangan**: *Current Ratio*, *Debt to Equity Ratio*, serta *Burn Rate & Runway*.
+   - **Aging Piutang & Utang (AR/AP)** (`0–30 hari`, `31–60 hari`, `> 60 hari`) & **Top Kategori Pendapatan / Beban**.
+3. **Modul Akuntansi & Operasional**
+   - **Jurnal Umum Double-Entry & Bagan Akun (COA)** dengan validasi `Total Debit === Total Kredit` serta alur persetujuan **Super Admin** untuk transaksi `> Rp 50.000.000`.
+   - **Invoice & Tagihan (AR/AP)** dengan status `Lunas`, `Menunggu`, dan `Jatuh Tempo` beserta pencatatan jurnal pelunasan otomatis.
+   - **Laporan Keuangan Otomatis**: **Laba Rugi**, **Neraca Saldo**, dan **Arus Kas** yang dihitung real-time.
+4. **Custom Kop & Logo Laporan + Export PDF & Excel**
+   - Unggah logo perusahaan, atur identitas entitas, NPWP, dan tanda tangan laporan PDF.
+   - Export **Excel (`.xlsx`)** via `xlsx` (`Jurnal_Umum`, `Laba_Rugi`, `Neraca_Saldo`, `Invoice_AP_AR`, dan `Audit_Log` khusus Super Admin).
+   - Export **PDF (`.pdf`)** via `jspdf` + `jspdf-autotable` lengkap dengan Kop, Logo, garis pemisah ganda, dan blok tanda tangan.
+5. **Database SQLite + PWA Offline-First**
+   - Data tersimpan persisten di database **SQLite** (`data/lvara-erp.db` melalui `better-sqlite3` pada endpoint `/api/erp/state`) dan disinkronkan dengan cache `localStorage` agar tetap dapat digunakan saat offline.
+   - Mendukung instalasi **PWA** di Android, iOS Safari, maupun Desktop melalui tombol **Install Aplikasi (PWA)**.
 
-## Cara Instalasi & Menjalankan
+---
 
-### 1. Buat Proyek Next.js Baru
-```bash
-npx create-next-app@latest lvaraerpfinance --typescript --tailwind --eslint --app --src-dir
-cd lvaraerpfinance
-```
+## Cara Instalasi & Menjalankan Secara Lokal
 
-### 2. Install Paket Pendukung
-```bash
-npm install lucide-react xlsx jspdf jspdf-autotable
-```
+### Prasyarat
+- **Node.js** versi `20.x` atau `22.x` (disarankan LTS terbaru)
+- **npm** (bawaan Node.js) atau **bun**
 
-### 3. Tambahkan Konfigurasi PWA (`public/manifest.json`)
-Buat file `public/manifest.json`:
-```json
-{
-  "name": "LvaraERPFinance — ERP Finance & Accounting",
-  "short_name": "LvaraFinance",
-  "start_url": "/",
-  "display": "standalone",
-  "background_color": "#F8FAFC",
-  "theme_color": "#1D4ED8",
-  "icons": [
-    {
-      "src": "/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
-  ]
-}
-```
-Tautkan `manifest: "/manifest.json"` di metadata `src/app/layout.tsx`.
+### Langkah Instalasi
 
-### 4. Tambahkan Font & CSS Micro-Grid
-* Muat Google Fonts **`Pixelify Sans`** dan **`Plus Jakarta Sans`** di `src/app/layout.tsx`.
-* Tambahkan kelas latar belakang di `src/app/globals.css`:
-```css
-.bg-pixel-grid {
-  background-color: #F8FAFC;
-  background-image:
-    linear-gradient(to right, rgba(15, 23, 42, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 23, 42, 0.04) 1px, transparent 1px);
-  background-size: 20px 20px;
-}
+1. **Unduh atau clone repositori**
+   ```bash
+   git clone <url-repositori-anda>
+   cd lvara-erp-finance
+   ```
 
-.pixelated {
-  image-rendering: pixelated;
-}
-```
+2. **Install seluruh dependensi**
+   ```bash
+   npm install
+   ```
 
-### 5. Jalankan Aplikasi
-```bash
-npm run dev
-```
-Buka `http://localhost:3000` di browser Anda.
+3. **Konfigurasi Environment Variable (Opsional untuk fitur AI Online)**
+   Salin file `.env.example` menjadi `.env.local` dan isi API Key Gemini Anda:
+   ```bash
+   cp .env.example .env.local
+   ```
+   Lalu buka `.env.local` dan isi:
+   ```env
+   GEMINI_API_KEY="MASUKKAN_API_KEY_GEMINI_ANDA"
+   APP_URL="http://localhost:3000"
+   ```
+   > **Catatan:** Jika `GEMINI_API_KEY` belum diisi atau perangkat sedang offline, aplikasi tetap berjalan normal dan Anda dapat menggunakan **Parser Lokal** untuk menyusun draf jurnal.
 
-### 6. Build untuk Produksi
-```bash
-npm run build
-npm run start
-```
+4. **Jalankan server pengembangan (Development)**
+   ```bash
+   npm run dev
+   ```
+   Buka browser di **`http://localhost:3000`**.
+   Database SQLite (`data/lvara-erp.db`) akan otomatis dibuat dan diisi data awal (*seed*) saat pertama kali endpoint `/api/erp/state` diakses.
 
-## Panduan Singkat Penggunaan Custom Kop, Logo & Export
-1. Login sebagai **Super Admin** (`superadmin@lvaraerpfinance.id` / PIN `9999`).
-2. Buka menu **Kop & Logo** di bagian navigasi atas.
-3. Unggah **Logo Perusahaan**, isi nama usaha, tagline, alamat lengkap, kontak, NPWP (opsional), serta nama & jabatan penanggung jawab.
-4. Simpan perubahan — data kop & logo akan tersimpan otomatis di `localStorage` dan langsung aktif untuk akun **Admin** maupun **Super Admin**.
-5. Buka menu **Analitik / Laporan**, lalu klik **Export PDF (`.pdf`)** untuk mengunduh laporan resmi siap cetak ber-kop & logo, atau klik **Export Excel (`.xlsx`)** untuk mengunduh laporan spreadsheet.
+5. **Build & Jalankan Mode Produksi**
+   ```bash
+   npm run build
+   npm start
+   ```
+
+---
+
+## Cara Install Sebagai Aplikasi PWA
+
+- **Desktop (Chrome / Edge):** Klik tombol **Install Aplikasi (PWA)** di pojok kanan atas Navbar, atau klik ikon *Install* di bilah alamat browser.
+- **Android (Chrome):** Ketuk tombol **Install Aplikasi (PWA)** di Navbar lalu pilih **Install**.
+- **iPhone / iPad (Safari):** Ketuk tombol **Install Aplikasi (PWA)** untuk melihat panduan, atau ketuk ikon **Bagikan (Share)** → **Tambah ke Layar Utama (Add to Home Screen)**.
+
+---
+
+## Akun Demo & Role User
+
+| Role | Email | PIN | Hak Akses |
+| --- | --- | --- | --- |
+| **Admin Keuangan** | `admin@lvaraerpfinance.id` | `1111` | Catat jurnal, kelola invoice AP/AR, lihat analitik & laporan, export Excel/PDF, pratinjau Kop & Logo. |
+| **Super Admin** | `superadmin@lvaraerpfinance.id` | `9999` | Akses penuh: ubah **Custom Kop & Logo**, setujui jurnal `> Rp 50.000.000`, hapus data, ubah pagu anggaran, kelola akun, pantau **Audit Log**, dan **Reset Data Demo**. |
+
+---
+
+## Tampilan & Aset Grafis
+
+Seluruh hasil tangkapan layar aplikasi, **Logo 1:1** (`logo-lvaraerpfinance-1x1.png`), dan **Thumbnail Fitur Landscape 1920x720** (`thumbnail-fitur-1920x720.png`) tersimpan di folder [`./Tampilan Asset/`](./Tampilan%20Asset/README.md).
